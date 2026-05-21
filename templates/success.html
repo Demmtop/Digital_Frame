@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bilderrahmen - Verbunden!</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #1a1a2e;
+            color: #eee;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .container {
+            background: #16213e;
+            border-radius: 16px;
+            padding: 2rem;
+            width: 90%;
+            max-width: 420px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+            text-align: center;
+        }
+        .checkmark {
+            font-size: 4rem;
+            margin-bottom: 1rem;
+        }
+        h1 {
+            color: #2ecc71;
+            margin-bottom: 0.5rem;
+        }
+        .info {
+            color: #aaa;
+            margin-bottom: 1.5rem;
+            line-height: 1.6;
+        }
+        .ip-box {
+            background: #0f3460;
+            border-radius: 8px;
+            padding: 1rem;
+            font-family: monospace;
+            font-size: 1.2rem;
+            color: #ff9900;
+            margin-bottom: 1.5rem;
+        }
+        .note {
+            font-size: 0.85rem;
+            color: #666;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="checkmark">&#x2705;</div>
+        <h1>Verbunden!</h1>
+        <p class="info">
+            Der Bilderrahmen ist jetzt mit<br>
+            <strong>{{ ssid }}</strong> verbunden.
+        </p>
+        <p class="info">Das Webportal ist jetzt erreichbar unter:</p>
+        <div class="ip-box">HTTPS: https://{{ ip }}:5443<br>HTTP: http://{{ ip }}:5000</div>
+        <p class="note">
+            Der Hotspot wird beendet. Verbinde dich mit deinem
+            normalen WLAN und rufe am besten zuerst die HTTPS-Adresse oben auf.
+        </p>
+    </div>
+</body>
+</html>

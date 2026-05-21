@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bilderrahmen - NFS Einrichtung</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #1a1a2e;
+            color: #eee;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+        }
+        .container {
+            background: #16213e;
+            border-radius: 16px;
+            padding: 2rem;
+            width: 90%;
+            max-width: 480px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+        }
+        h1 {
+            text-align: center;
+            color: #ff9900;
+            margin-bottom: 0.5rem;
+            font-size: 1.5rem;
+        }
+        .subtitle {
+            text-align: center;
+            color: #aaa;
+            margin-bottom: 1.5rem;
+            font-size: 0.9rem;
+        }
+        .form-group {
+            margin-bottom: 1rem;
+        }
+        label {
+            display: block;
+            font-size: 0.85rem;
+            margin-bottom: 0.3rem;
+            color: #ccc;
+        }
+        input[type="text"] {
+            width: 100%;
+            padding: 0.7rem;
+            border: 1px solid #333;
+            border-radius: 8px;
+            background: #0f3460;
+            color: #eee;
+            font-size: 0.95rem;
+        }
+        input[type="text"]:focus {
+            outline: none;
+            border-color: #ff9900;
+        }
+        input[type="text"]::placeholder {
+            color: #666;
+        }
+        .option-card {
+            padding: 1rem;
+            border-radius: 12px;
+            background: #0f3460;
+            margin-bottom: 0.75rem;
+            cursor: pointer;
+            border: 2px solid transparent;
+            transition: all 0.2s;
+        }
+        .option-card:hover { border-color: #ff9900; }
+        .option-card.selected { border-color: #ff9900; background: #133a6e; }
+        .option-card input[type="radio"] { display: none; }
+        .option-header {
+            display: flex;
+            align-items: center;
+            margin-bottom: 0.4rem;
+        }
+        .option-icon {
+            font-size: 1.3rem;
+            margin-right: 0.75rem;
+        }
+        .option-title {
+            font-weight: 600;
+            font-size: 1rem;
+        }
+        .option-desc {
+            font-size: 0.8rem;
+            color: #888;
+            margin-left: 2.05rem;
+        }
+        .wg-status {
+            font-size: 0.8rem;
+            margin-left: 2.05rem;
+            margin-top: 0.3rem;
+            padding: 0.3rem 0.6rem;
+            border-radius: 6px;
+            display: inline-block;
+        }
+        .wg-status.active { background: #0a3d2e; color: #2ecc71; }
+        .wg-status.inactive { background: #3d1a0a; color: #e74c3c; }
+        .wg-status.missing { background: #3d330a; color: #f39c12; }
+        .alert {
+            padding: 0.8rem 1rem;
+            border-radius: 8px;
+            margin-bottom: 1rem;
+            font-size: 0.85rem;
+        }
+        .alert-error {
+            background: #3d1a0a;
+            color: #e74c3c;
+            border: 1px solid #e74c3c;
+        }
+        .alert-success {
+            background: #0a3d2e;
+            color: #2ecc71;
+            border: 1px solid #2ecc71;
+        }
+        .mount-status {
+            text-align: center;
+            padding: 0.6rem;
+            border-radius: 8px;
+            margin-bottom: 1rem;
+            font-size: 0.85rem;
+        }
+        .mount-status.mounted { background: #0a3d2e; color: #2ecc71; }
+        .mount-status.unmounted { background: #0f3460; color: #888; }
+        .btn {
+            padding: 0.6rem 1.2rem;
+            border: none;
+            border-radius: 8px;
+            font-size: 0.9rem;
+            font-weight: 600;
+            cursor: pointer;
+            text-decoration: none;
+            display: inline-block;
+            transition: background 0.2s;
+            width: 100%;
+            text-align: center;
+        }
+        .btn-primary {
+            background: #ff9900;
+            color: #1a1a2e;
+        }
+        .btn-primary:hover { background: #ffb84d; }
+        .btn-secondary {
+            background: transparent;
+            color: #aaa;
+            border: 1px solid #333;
+            margin-top: 0.5rem;
+        }
+        .btn-secondary:hover { border-color: #ff9900; color: #ff9900; }
+        .btn-danger {
+            background: #e74c3c;
+            color: #fff;
+            margin-top: 0.5rem;
+        }
+        .btn-danger:hover { background: #c0392b; }
+        .back-link {
+            display: block;
+            text-align: center;
+            margin-top: 1rem;
+            color: #888;
+            text-decoration: none;
+            font-size: 0.85rem;
+        }
+        .back-link:hover { color: #ff9900; }
+        .hint {
+            font-size: 0.75rem;
+            color: #666;
+            margin-top: 0.2rem;
+        }
+        .wg-panel {
+            margin: 0.8rem 0 1rem 0;
+            background: #0b2b4f;
+            border: 1px solid #294d74;
+            border-radius: 10px;
+            padding: 0.8rem;
+            display: none;
+        }
+        .wg-panel.show {
+            display: block;
+        }
+        .wg-panel h3 {
+            font-size: 0.9rem;
+            margin-bottom: 0.55rem;
+            color: #ffcc80;
+        }
+        .wg-panel textarea {
+            width: 100%;
+            min-height: 160px;
+            border: 1px solid #2f4560;
+            border-radius: 8px;
+            background: #081f3c;
+            color: #eee;
+            padding: 0.7rem;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-size: 0.82rem;
+            resize: vertical;
+            margin-top: 0.45rem;
+            overflow-wrap: anywhere;
+            word-break: break-all;
+            white-space: pre-wrap;
+        }
+        .wg-panel textarea:focus {
+            outline: none;
+            border-color: #ff9900;
+        }
+        .wg-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.45rem;
+            margin-top: 0.7rem;
+        }
+        .wg-actions .btn {
+            width: auto;
+            margin-top: 0;
+            padding: 0.45rem 0.75rem;
+            font-size: 0.8rem;
+        }
+        .led-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.45rem;
+            min-width: 170px;
+            justify-content: center;
+        }
+        .led-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            display: inline-block;
+            box-shadow: 0 0 7px rgba(255,255,255,0.2);
+        }
+        .led-red { background: #ff4d4d; }
+        .led-yellow { background: #f1c40f; }
+        .led-green { background: #2ecc71; }
+        .led-dot.is-off {
+            opacity: 0.25;
+            box-shadow: none;
+        }
+        .led-dot.is-on.led-red { box-shadow: 0 0 8px rgba(255,77,77,0.9); }
+        .led-dot.is-on.led-yellow { box-shadow: 0 0 8px rgba(241,196,15,0.9); }
+        .led-dot.is-on.led-green { box-shadow: 0 0 8px rgba(46,204,113,0.9); }
+        .led-btn.is-active {
+            border-color: #ff9900;
+            color: #ff9900;
+        }
+        .wg-preview {
+            background: #081f3c;
+            border: 1px dashed #365777;
+            border-radius: 8px;
+            padding: 0.65rem;
+            color: #9fd3ff;
+            margin-top: 0.6rem;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+            word-break: break-all;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-size: 0.78rem;
+            display: none;
+        }
+        .wg-preview.show {
+            display: block;
+        }
+        .wg-inline-message {
+            margin-top: 0.5rem;
+            font-size: 0.78rem;
+            color: #aeb8c2;
+            line-height: 1.4;
+            display: none;
+        }
+        .wg-inline-message.error { color: #ff8a80; }
+        .wg-inline-message.success { color: #6ee7a8; }
+        .wg-test-row {
+            margin-top: 0.75rem;
+            border-top: 1px solid #2f4560;
+            padding-top: 0.65rem;
+        }
+    </style>
+</head>
+<body data-wg-available="{{ '1' if wg_available else '0' }}" data-wg-active="{{ '1' if wg_active else '0' }}">
+    <div class="container">
+        <h1>&#x1F4C2; Netzlaufwerk</h1>
+        <p class="subtitle">Synology NAS verbinden (SMB/CIFS)</p>
+
+        {% if error %}
+        <div class="alert alert-error">{{ error }}</div>
+        {% endif %}
+
+        {% if success %}
+        <div class="alert alert-success">{{ success }}</div>
+        {% endif %}
+
+        {% if mounted %}
+        <div class="mount-status mounted">&#x2705; Gemountet unter /mnt/pictures</div>
+        {% else %}
+        <div class="mount-status unmounted">&#x26AB; Nicht verbunden</div>
+        {% endif %}
+
+        <form method="POST" action="/nfs/save">
+            <div class="form-group">
+                <label for="server">NAS-Adresse (IP oder Hostname)</label>
+                <input type="text" id="server" name="server" placeholder="192.168.1.100"
+                       value="{{ config.server if config else '' }}" required>
+            </div>
+
+            <div class="form-group">
+                <label for="share">Freigabename</label>
+                <input type="text" id="share" name="share" placeholder="Bilder"
+                       value="{{ config.share if config else '' }}" required>
+                <div class="hint">Name der freigegebenen Ordners auf der Synology</div>
+            </div>
+
+            <div class="form-group">
+                <label for="username">Benutzername</label>
+                <input type="text" id="username" name="username" placeholder="bilderrahmen"
+                       value="{{ config.username if config else '' }}" required>
+            </div>
+
+            <div class="form-group">
+                <label for="password">Passwort</label>
+                <div style="position:relative">
+                    <input type="password" id="password" name="password" placeholder="••••••••" required
+                           style="width:100%; padding:0.7rem; border:1px solid #333; border-radius:8px; background:#0f3460; color:#eee; font-size:0.95rem;">
+                    <button type="button" onclick="togglePw()" style="position:absolute; right:8px; top:50%; transform:translateY(-50%); background:none; border:none; color:#888; cursor:pointer; font-size:1.1rem;">&#x1F441;</button>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label style="margin-bottom: 0.6rem;">Verbindungsart</label>
+
+                <label class="option-card {% if not config or not config.use_wireguard %}selected{% endif %}" id="opt-direct" onclick="selectOption('direct')">
+                    <input type="radio" name="mode" value="direct"
+                           {% if not config or not config.use_wireguard %}checked{% endif %}>
+                    <div class="option-header">
+                        <span class="option-icon">&#x1F310;</span>
+                        <span class="option-title">Direkt (ohne VPN)</span>
+                    </div>
+                    <div class="option-desc">NFS-Server ist im lokalen Netzwerk erreichbar</div>
+                </label>
+
+                <label class="option-card {% if config and config.use_wireguard %}selected{% endif %}" id="opt-wireguard" onclick="selectOption('wireguard')">
+                    <input type="radio" name="mode" value="wireguard"
+                           {% if config and config.use_wireguard %}checked{% endif %}>
+                    <div class="option-header">
+                        <span class="option-icon">&#x1F512;</span>
+                        <span class="option-title">Über WireGuard VPN</span>
+                    </div>
+                    <div class="option-desc">NFS-Server über VPN-Tunnel erreichbar</div>
+                    {% if not wg_available %}
+                    <span class="wg-status missing">&#x26A0; wg0.conf fehlt</span>
+                    {% elif wg_active %}
+                    <span class="wg-status active">&#x2705; Tunnel aktiv</span>
+                    {% else %}
+                    <span class="wg-status inactive">&#x26AB; Tunnel inaktiv – wird automatisch gestartet</span>
+                    {% endif %}
+
+                    <div id="wg-panel" class="wg-panel {% if config and config.use_wireguard %}show{% endif %}" onclick="event.stopPropagation();">
+                        <h3>WireGuard Konfiguration</h3>
+                        <div class="hint" id="wg-scan-hint">Wenn noch keine wg0.conf vorhanden ist, startet beim Umschalten auf VPN direkt der Kamera-Scan.</div>
+                        <input type="file" id="wg-qr-image" style="display:none" accept="image/*" capture="environment">
+                        <div id="wg-video-wrap" style="display:none; margin-top:0.6rem;">
+                            <video id="wg-video" playsinline autoplay muted style="width:100%; border-radius:8px; background:#000; max-height:260px; object-fit:cover;"></video>
+                        </div>
+                        <div id="wg-editor-wrap">
+                            <textarea id="wg-config-text" placeholder="[Interface]\nPrivateKey = ...\nAddress = ...\n\n[Peer]\nPublicKey = ...\nAllowedIPs = ...">{{ wg_config_text if wg_config_text else '' }}</textarea>
+                        </div>
+                        <div id="wg-inline-message" class="wg-inline-message">{{ wg_message if wg_message else '' }}</div>
+
+                        <div class="wg-preview {% if wg_preview %}show{% endif %}" id="wg-preview">{{ wg_preview if wg_preview else '' }}</div>
+                        <div class="wg-actions" id="wg-delete-wrap">
+                            <button type="button" class="btn btn-secondary" id="wg-delete-btn" style="border-color:#e74c3c; color:#e74c3c;">WireGuard-Konfiguration löschen</button>
+                        </div>
+                        <div class="wg-test-row">
+                            <div class="hint">VPN testen</div>
+                            <div class="wg-actions">
+                                <button type="button" class="btn btn-secondary led-btn" id="wg-action-btn">
+                                    <span class="led-dot led-red is-on" id="wg-led-single"></span>
+                                    <span id="wg-action-label">VPN Start</span>
+                                </button>
+                            </div>
+                        </div>
+
+                    </div>
+                </label>
+
+                <!-- Hidden checkbox, toggled by JS based on radio selection -->
+                <input type="checkbox" name="use_wireguard" id="use_wireguard" style="display:none"
+                       {% if config and config.use_wireguard %}checked{% endif %}>
+            </div>
+
+            <button type="submit" class="btn btn-primary">Speichern &amp; Verbinden</button>
+        </form>
+
+        {% if mounted %}
+        <form method="POST" action="/nfs/unmount">
+            <button type="submit" class="btn btn-danger">Trennen</button>
+        </form>
+        {% endif %}
+
+        {% if config %}
+        <form method="POST" action="/nfs/delete" onsubmit="return confirm('Konfiguration wirklich löschen? fstab-Eintrag und Zugangsdaten werden entfernt.')">
+            <button type="submit" class="btn btn-secondary" style="margin-top:0.5rem; border-color:#e74c3c; color:#e74c3c;">&#x1F5D1; Konfiguration löschen</button>
+        </form>
+        {% endif %}
+
+        <a href="/" class="back-link">&larr; Zurück zur Übersicht</a>
+    </div>
+
+    <script>
+        var wgAvailable = document.body.dataset.wgAvailable === '1';
+        var wgActive = document.body.dataset.wgActive === '1';
+        var wgPanel = document.getElementById('wg-panel');
+        var wgScanHint = document.getElementById('wg-scan-hint');
+        var wgEditorWrap = document.getElementById('wg-editor-wrap');
+        var wgDeleteWrap = document.getElementById('wg-delete-wrap');
+        var wgTestRow = document.querySelector('.wg-test-row');
+        var wgDeleteBtn = document.getElementById('wg-delete-btn');
+        var wgActionBtn = document.getElementById('wg-action-btn');
+        var wgActionLabel = document.getElementById('wg-action-label');
+        var wgLedSingle = document.getElementById('wg-led-single');
+        var wgImageInput = document.getElementById('wg-qr-image');
+        var wgVideoWrap = document.getElementById('wg-video-wrap');
+        var wgVideo = document.getElementById('wg-video');
+        var wgConfigText = document.getElementById('wg-config-text');
+        var wgInlineMessage = document.getElementById('wg-inline-message');
+        var wgPreview = document.getElementById('wg-preview');
+        var wgStream = null;
+        var wgDetector = null;
+        var wgScanning = false;
+        var wgConnectPending = false;
+
+        function setWgMessage(message, kind) {
+            wgInlineMessage.textContent = message || '';
+            wgInlineMessage.style.display = message ? 'block' : 'none';
+            wgInlineMessage.classList.remove('error', 'success');
+            if (kind) {
+                wgInlineMessage.classList.add(kind);
+            }
+        }
+
+        function setVpnUiState(mode) {
+            wgActionBtn.classList.remove('is-active');
+            wgLedSingle.classList.remove('led-red', 'led-yellow', 'led-green', 'is-on', 'is-off');
+
+            if (mode === 'connecting') {
+                wgActionBtn.classList.add('is-active');
+                wgActionLabel.textContent = 'Verbinde';
+                wgLedSingle.classList.add('led-yellow', 'is-on');
+                return;
+            }
+
+            if (mode === 'active') {
+                wgActionBtn.classList.add('is-active');
+                wgActionLabel.textContent = 'VPN Stop';
+                wgLedSingle.classList.add('led-green', 'is-on');
+                return;
+            }
+
+            wgActionBtn.classList.add('is-active');
+            wgActionLabel.textContent = 'VPN Start';
+            wgLedSingle.classList.add('led-red', 'is-on');
+        }
+
+        function applyWgUiState() {
+            if (wgAvailable) {
+                wgScanHint.style.display = 'none';
+                wgEditorWrap.style.display = 'none';
+                wgDeleteWrap.style.display = 'flex';
+                wgTestRow.style.display = 'block';
+                wgVideoWrap.style.display = 'none';
+                stopWgCamera();
+            } else {
+                wgScanHint.style.display = 'block';
+                wgEditorWrap.style.display = 'block';
+                wgDeleteWrap.style.display = 'none';
+                wgTestRow.style.display = 'none';
+            }
+            setVpnUiState(wgActive ? 'active' : 'inactive');
+        }
+
+        function canLiveScan() {
+            return ('BarcodeDetector' in window) && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) && window.isSecureContext;
+        }
+
+        function canImageDecode() {
+            return ('BarcodeDetector' in window) && ('createImageBitmap' in window);
+        }
+
+        async function stopWgCamera() {
+            wgScanning = false;
+            wgVideoWrap.style.display = 'none';
+            if (wgStream) {
+                wgStream.getTracks().forEach(function (track) { track.stop(); });
+                wgStream = null;
+            }
+            wgVideo.srcObject = null;
+        }
+
+        async function detectWgQr(source) {
+            if (!wgDetector) {
+                wgDetector = new BarcodeDetector({ formats: ['qr_code'] });
+            }
+            var codes = await wgDetector.detect(source);
+            if (!codes.length || !codes[0].rawValue) {
+                return false;
+            }
+            var scannedConfig = codes[0].rawValue;
+            wgConfigText.value = scannedConfig;
+            setWgMessage('QR-Code erkannt. Konfiguration wird gespeichert...', null);
+            await stopWgCamera();
+            saveWgInline(scannedConfig, true);
+            return true;
+        }
+
+        async function wgScanLoop() {
+            if (!wgScanning || !wgVideo.videoWidth) {
+                if (wgScanning) {
+                    requestAnimationFrame(wgScanLoop);
+                }
+                return;
+            }
+            try {
+                await detectWgQr(wgVideo);
+            } catch (error) {
+                setWgMessage('QR-Scan fehlgeschlagen: ' + error.message, 'error');
+                await stopWgCamera();
+                return;
+            }
+            if (wgScanning) {
+                requestAnimationFrame(wgScanLoop);
+            }
+        }
+
+        async function startWgScan() {
+            if (!canLiveScan()) {
+                if (!window.isSecureContext) {
+                    setWgMessage('Live-Kamera braucht HTTPS. Bitte https://<IP>:5443 aufrufen.', 'error');
+                    wgImageInput.click();
+                    return;
+                }
+                setWgMessage('Direkter QR-Scan wird vom Browser nicht unterstützt. Bildauswahl wird geöffnet.', 'error');
+                wgImageInput.click();
+                return;
+            }
+            try {
+                wgDetector = wgDetector || new BarcodeDetector({ formats: ['qr_code'] });
+                try {
+                    wgStream = await navigator.mediaDevices.getUserMedia({
+                        video: { facingMode: { ideal: 'environment' } },
+                        audio: false
+                    });
+                } catch (e) {
+                    wgStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+                }
+                wgVideo.srcObject = wgStream;
+                wgVideoWrap.style.display = 'block';
+                await new Promise(function (resolve) {
+                    wgVideo.onloadedmetadata = function () { resolve(); };
+                    setTimeout(resolve, 1200);
+                });
+                await wgVideo.play();
+                wgScanning = true;
+                setWgMessage('Kamera aktiv. QR-Code scannen...', null);
+                requestAnimationFrame(wgScanLoop);
+            } catch (error) {
+                setWgMessage('Kamera konnte nicht gestartet werden: ' + error.message, 'error');
+                await stopWgCamera();
+            }
+        }
+
+        function saveWgInline(scannedText, autoFromScan) {
+            var text = (typeof scannedText === 'string' ? scannedText : wgConfigText.value).trim();
+            if (!text) {
+                setWgMessage('Bitte zuerst eine WireGuard-Konfiguration einfügen oder scannen.', 'error');
+                return;
+            }
+            var body = 'config_text=' + encodeURIComponent(text);
+            fetch('/wireguard/save-inline', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+                body: body
+            }).then(function (res) {
+                return res.json().then(function (data) { return { status: res.status, data: data }; });
+            }).then(function (result) {
+                if (result.status >= 400 || !result.data.ok) {
+                    setWgMessage(result.data.message || 'Speichern fehlgeschlagen.', 'error');
+                    return;
+                }
+                wgAvailable = true;
+                applyWgUiState();
+                if (result.data.preview) {
+                    wgPreview.textContent = result.data.preview;
+                    wgPreview.classList.add('show');
+                }
+                if (autoFromScan) {
+                    setWgMessage('QR-Code erkannt und WireGuard-Konfiguration gespeichert.', 'success');
+                } else {
+                    setWgMessage(result.data.message || 'Konfiguration gespeichert.', 'success');
+                }
+            }).catch(function (error) {
+                setWgMessage('Speichern fehlgeschlagen: ' + error.message, 'error');
+            });
+        }
+
+        function toggleVpn(action) {
+            fetch('/wireguard/toggle', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+                body: 'action=' + encodeURIComponent(action)
+            }).then(function (res) {
+                return res.json().then(function (data) { return { status: res.status, data: data }; });
+            }).then(function (result) {
+                if (result.status >= 400 || !result.data.ok) {
+                    setWgMessage(result.data.message || 'VPN-Test fehlgeschlagen.', 'error');
+                    wgConnectPending = false;
+                    setVpnUiState(wgActive ? 'active' : 'inactive');
+                    return;
+                }
+                if (typeof result.data.wg_active === 'boolean') {
+                    wgActive = result.data.wg_active;
+                }
+                setWgMessage(result.data.message || 'VPN-Status geändert.', 'success');
+                wgConnectPending = false;
+                setVpnUiState(wgActive ? 'active' : 'inactive');
+            }).catch(function (error) {
+                setWgMessage('VPN-Test fehlgeschlagen: ' + error.message, 'error');
+                wgConnectPending = false;
+                setVpnUiState(wgActive ? 'active' : 'inactive');
+            });
+        }
+
+        function checkVpnConnection() {
+            setVpnUiState('connecting');
+            fetch('/wireguard/status', {
+                method: 'GET'
+            }).then(function (res) {
+                return res.json().then(function (data) { return { status: res.status, data: data }; });
+            }).then(function (result) {
+                if (result.status >= 400 || !result.data.ok) {
+                    setWgMessage('Statusprüfung fehlgeschlagen.', 'error');
+                    wgConnectPending = false;
+                    setVpnUiState(wgActive ? 'active' : 'inactive');
+                    return;
+                }
+                if (!result.data.wg_available) {
+                    wgAvailable = false;
+                    wgActive = false;
+                    applyWgUiState();
+                    setWgMessage('Keine wg0.conf vorhanden.', 'error');
+                    return;
+                }
+                wgActive = !!result.data.wg_active;
+                setWgMessage(result.data.wg_active ? 'Verbunden: VPN-Tunnel ist aktiv.' : 'Noch nicht verbunden: Tunnel ist inaktiv.', result.data.wg_active ? 'success' : 'error');
+                wgConnectPending = false;
+                setVpnUiState(wgActive ? 'active' : 'inactive');
+            }).catch(function (error) {
+                setWgMessage('Statusprüfung fehlgeschlagen: ' + error.message, 'error');
+                wgConnectPending = false;
+                setVpnUiState(wgActive ? 'active' : 'inactive');
+            });
+        }
+
+        function deleteWgInline() {
+            fetch('/wireguard/delete-inline', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+                body: ''
+            }).then(function (res) {
+                return res.json().then(function (data) { return { status: res.status, data: data }; });
+            }).then(function (result) {
+                if (result.status >= 400 || !result.data.ok) {
+                    setWgMessage(result.data.message || 'Löschen fehlgeschlagen.', 'error');
+                    return;
+                }
+                wgAvailable = false;
+                wgActive = false;
+                wgConnectPending = false;
+                applyWgUiState();
+                stopWgCamera();
+                wgConfigText.value = '';
+                wgPreview.textContent = '';
+                wgPreview.classList.remove('show');
+                setWgMessage(result.data.message || 'wg0.conf gelöscht.', 'success');
+                startWgScan();
+            }).catch(function (error) {
+                setWgMessage('Löschen fehlgeschlagen: ' + error.message, 'error');
+            });
+        }
+
+        function selectOption(mode) {
+            var cards = document.querySelectorAll('.option-card');
+            cards.forEach(function(c) { c.classList.remove('selected'); });
+            document.getElementById('opt-' + mode).classList.add('selected');
+            document.getElementById('use_wireguard').checked = (mode === 'wireguard');
+            if (mode === 'wireguard') {
+                wgPanel.classList.add('show');
+                if (!wgAvailable) {
+                    setTimeout(startWgScan, 100);
+                }
+            } else {
+                wgPanel.classList.remove('show');
+                stopWgCamera();
+            }
+        }
+
+        function togglePw() {
+            var pw = document.getElementById('password');
+            pw.type = pw.type === 'password' ? 'text' : 'password';
+        }
+
+        wgDeleteBtn.addEventListener('click', deleteWgInline);
+        wgActionBtn.addEventListener('click', function () {
+            if (!wgAvailable || wgConnectPending) {
+                return;
+            }
+
+            if (wgActive) {
+                setWgMessage('Tunnel wird gestoppt...', null);
+                wgConnectPending = true;
+                setVpnUiState('inactive');
+                toggleVpn('off');
+                return;
+            }
+
+            setWgMessage('Verbinde...', null);
+            setVpnUiState('connecting');
+            wgConnectPending = true;
+            toggleVpn('on');
+            setTimeout(checkVpnConnection, 1200);
+        });
+
+        wgImageInput.addEventListener('change', async function (event) {
+            var file = event.target.files && event.target.files[0];
+            if (!file) {
+                return;
+            }
+            if (!canImageDecode()) {
+                setWgMessage('QR-Erkennung aus Bild wird vom Browser nicht unterstützt. Bitte Text manuell einfügen.', 'error');
+                event.target.value = '';
+                return;
+            }
+            try {
+                var bitmap = await createImageBitmap(file);
+                var found = await detectWgQr(bitmap);
+                if (!found) {
+                    setWgMessage('Im Bild wurde kein QR-Code erkannt.', 'error');
+                }
+            } catch (error) {
+                setWgMessage('QR-Bild konnte nicht gelesen werden: ' + error.message, 'error');
+            } finally {
+                event.target.value = '';
+            }
+        });
+
+        applyWgUiState();
+
+        if (document.getElementById('use_wireguard').checked && !wgAvailable) {
+            setTimeout(startWgScan, 100);
+        }
+    </script>
+</body>
+</html>

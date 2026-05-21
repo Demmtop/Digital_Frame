@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bilderrahmen - WireGuard</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #1a1a2e;
+            color: #eee;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+        }
+        .container {
+            background: #16213e;
+            border-radius: 16px;
+            padding: 2rem;
+            width: 90%;
+            max-width: 640px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+        }
+        h1 {
+            text-align: center;
+            color: #ff9900;
+            margin-bottom: 0.5rem;
+            font-size: 1.5rem;
+        }
+        .subtitle {
+            text-align: center;
+            color: #aaa;
+            margin-bottom: 1.5rem;
+            font-size: 0.9rem;
+        }
+        .status-row {
+            display: flex;
+            gap: 0.5rem;
+            justify-content: center;
+            flex-wrap: wrap;
+            margin-bottom: 1rem;
+        }
+        .status-pill {
+            padding: 0.35rem 0.7rem;
+            border-radius: 999px;
+            font-size: 0.8rem;
+            background: #0f3460;
+            color: #ccc;
+        }
+        .status-pill.active { background: #0a3d2e; color: #2ecc71; }
+        .status-pill.warning { background: #3d330a; color: #f39c12; }
+        .card {
+            background: #0f3460;
+            border-radius: 12px;
+            padding: 1rem;
+            margin-bottom: 1rem;
+        }
+        .card h2 {
+            font-size: 1rem;
+            margin-bottom: 0.5rem;
+            color: #eee;
+        }
+        .card p {
+            font-size: 0.85rem;
+            color: #aaa;
+            line-height: 1.5;
+        }
+        .alert {
+            padding: 0.8rem 1rem;
+            border-radius: 8px;
+            margin-bottom: 1rem;
+            font-size: 0.85rem;
+        }
+        .alert-error {
+            background: #3d1a0a;
+            color: #e74c3c;
+            border: 1px solid #e74c3c;
+        }
+        .alert-success {
+            background: #0a3d2e;
+            color: #2ecc71;
+            border: 1px solid #2ecc71;
+        }
+        .video-wrap {
+            display: none;
+            margin-top: 1rem;
+        }
+        .video-wrap.active { display: block; }
+        video {
+            width: 100%;
+            border-radius: 12px;
+            background: #000;
+            max-height: 320px;
+            object-fit: cover;
+        }
+        textarea {
+            width: 100%;
+            min-height: 240px;
+            border: 1px solid #333;
+            border-radius: 10px;
+            background: #081f3c;
+            color: #eee;
+            padding: 0.9rem;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-size: 0.9rem;
+            resize: vertical;
+        }
+        textarea:focus {
+            outline: none;
+            border-color: #ff9900;
+        }
+        .button-row {
+            display: flex;
+            gap: 0.75rem;
+            flex-wrap: wrap;
+            margin-top: 1rem;
+        }
+        .btn {
+            padding: 0.65rem 1.1rem;
+            border: none;
+            border-radius: 8px;
+            font-size: 0.9rem;
+            font-weight: 600;
+            cursor: pointer;
+            text-decoration: none;
+            display: inline-block;
+            transition: background 0.2s;
+            text-align: center;
+        }
+        .btn-primary {
+            background: #ff9900;
+            color: #1a1a2e;
+        }
+        .btn-primary:hover { background: #ffb84d; }
+        .btn-secondary {
+            background: transparent;
+            color: #aaa;
+            border: 1px solid #333;
+        }
+        .btn-secondary:hover { border-color: #ff9900; color: #ff9900; }
+        .hint {
+            margin-top: 0.75rem;
+            font-size: 0.78rem;
+            color: #7f8c8d;
+            line-height: 1.5;
+        }
+        .back-link {
+            display: block;
+            text-align: center;
+            margin-top: 1rem;
+            color: #888;
+            text-decoration: none;
+            font-size: 0.85rem;
+        }
+        .back-link:hover { color: #ff9900; }
+        .hidden-input {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>&#x1F512; WireGuard</h1>
+        <p class="subtitle">VPN-Konfiguration per QR-Code, Bild oder Text importieren</p>
+
+        <div class="status-row">
+            <span class="status-pill {{ 'warning' if not wg_available else '' }}">
+                {{ 'wg0.conf vorhanden' if wg_available else 'wg0.conf fehlt' }}
+            </span>
+            <span class="status-pill {{ 'active' if wg_active else '' }}">
+                {{ 'Tunnel aktiv' if wg_active else 'Tunnel inaktiv' }}
+            </span>
+        </div>
+
+        {% if error %}
+        <div class="alert alert-error">{{ error }}</div>
+        {% endif %}
+
+        {% if success %}
+        <div class="alert alert-success">{{ success }}</div>
+        {% endif %}
+
+        <div class="card">
+            <h2>Import per Smartphone</h2>
+            <p>
+                Öffne diese Seite auf dem Smartphone, erlaube den Kamerazugriff und scanne den QR-Code,
+                der die vollständige WireGuard-Konfiguration enthält. Falls der Browser das nicht unterstützt,
+                kannst du stattdessen ein Foto des QR-Codes auswählen oder den Konfigurationsblock direkt einfügen.
+            </p>
+            <div class="button-row">
+                <button type="button" class="btn btn-secondary" id="scan-btn">Kamera starten</button>
+                <button type="button" class="btn btn-secondary" id="stop-btn">Kamera stoppen</button>
+                <button type="button" class="btn btn-secondary" id="pick-image-btn">QR-Bild auswählen</button>
+            </div>
+            <input type="file" id="qr-image-input" class="hidden-input" accept="image/*" capture="environment">
+            <div class="video-wrap" id="video-wrap">
+                <video id="video" playsinline muted></video>
+            </div>
+            <div class="hint" id="scan-status">Noch kein QR-Code gelesen.</div>
+        </div>
+
+        <form method="POST" action="/wireguard/save">
+            <div class="card">
+                <h2>Konfiguration</h2>
+                <textarea id="config_text" name="config_text" placeholder="[Interface]\nPrivateKey = ...\nAddress = ...\n\n[Peer]\nPublicKey = ...\nAllowedIPs = ..." required>{{ config_text or '' }}</textarea>
+                <div class="hint">Gespeichert wird nach /etc/wireguard/wg0.conf mit Rechten 600.</div>
+            </div>
+
+            <div class="button-row">
+                <button type="submit" class="btn btn-primary">WireGuard speichern</button>
+                <a href="/nfs" class="btn btn-secondary">Zur NFS-Einrichtung</a>
+            </div>
+        </form>
+
+        <a href="/" class="back-link">&larr; Zurück zur Übersicht</a>
+    </div>
+
+    <script>
+        (function () {
+            var scanButton = document.getElementById('scan-btn');
+            var stopButton = document.getElementById('stop-btn');
+            var pickImageButton = document.getElementById('pick-image-btn');
+            var imageInput = document.getElementById('qr-image-input');
+            var videoWrap = document.getElementById('video-wrap');
+            var video = document.getElementById('video');
+            var output = document.getElementById('config_text');
+            var status = document.getElementById('scan-status');
+            var stream = null;
+            var detector = null;
+            var scanning = false;
+            var hasBarcodeDetector = 'BarcodeDetector' in window;
+            var hasMediaDevices = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+            var hasImageBitmap = 'createImageBitmap' in window;
+            var isSecure = window.isSecureContext || window.location.hostname === 'localhost';
+
+            function setStatus(message) {
+                status.textContent = message;
+            }
+
+            function supportsQrScan() {
+                return hasBarcodeDetector && hasMediaDevices && isSecure;
+            }
+
+            function supportsImageDecode() {
+                return hasBarcodeDetector && hasImageBitmap;
+            }
+
+            async function stopCamera() {
+                scanning = false;
+                videoWrap.classList.remove('active');
+                if (stream) {
+                    stream.getTracks().forEach(function (track) { track.stop(); });
+                    stream = null;
+                }
+                video.srcObject = null;
+            }
+
+            async function handleDetection(source) {
+                if (!detector) {
+                    detector = new BarcodeDetector({ formats: ['qr_code'] });
+                }
+                var codes = await detector.detect(source);
+                if (!codes.length || !codes[0].rawValue) {
+                    return false;
+                }
+
+                output.value = codes[0].rawValue;
+                setStatus('QR-Code erkannt. Konfiguration wurde in das Feld übernommen.');
+                await stopCamera();
+                return true;
+            }
+
+            async function scanLoop() {
+                if (!scanning || !video.videoWidth) {
+                    if (scanning) {
+                        requestAnimationFrame(scanLoop);
+                    }
+                    return;
+                }
+
+                try {
+                    await handleDetection(video);
+                } catch (error) {
+                    setStatus('QR-Scan fehlgeschlagen: ' + error.message);
+                    await stopCamera();
+                    return;
+                }
+
+                if (scanning) {
+                    requestAnimationFrame(scanLoop);
+                }
+            }
+
+            function fallbackToImageCapture(reason) {
+                setStatus(reason + ' Es wird stattdessen die Kamera/Bildauswahl des Telefons geöffnet.');
+                imageInput.click();
+            }
+
+            if (!isSecure) {
+                setStatus('Live-Kamera ist über diese HTTP-Adresse im Browser meist blockiert. Verwende Bildauswahl oder öffne die Seite über HTTPS/localhost.');
+            } else if (!hasBarcodeDetector) {
+                setStatus('Dieser Browser unterstützt keinen eingebauten QR-Scanner. Verwende Bildauswahl oder füge die Konfiguration direkt ein.');
+            } else {
+                setStatus('Bereit zum Scannen. Kamera starten oder QR-Bild auswählen.');
+            }
+
+            scanButton.addEventListener('click', async function () {
+                if (!supportsQrScan()) {
+                    if (!isSecure && hasMediaDevices) {
+                        fallbackToImageCapture('Live-Kamera braucht hier einen sicheren Kontext.');
+                        return;
+                    }
+                    fallbackToImageCapture('Direkter QR-Scan wird von diesem Browser nicht unterstützt.');
+                    return;
+                }
+
+                try {
+                    detector = detector || new BarcodeDetector({ formats: ['qr_code'] });
+                    stream = await navigator.mediaDevices.getUserMedia({
+                        video: { facingMode: { ideal: 'environment' } },
+                        audio: false
+                    });
+                    video.srcObject = stream;
+                    await video.play();
+                    videoWrap.classList.add('active');
+                    scanning = true;
+                    setStatus('Kamera aktiv. QR-Code vor die Kamera halten.');
+                    requestAnimationFrame(scanLoop);
+                } catch (error) {
+                    setStatus('Kamera konnte nicht gestartet werden: ' + error.message);
+                    await stopCamera();
+                }
+            });
+
+            stopButton.addEventListener('click', function () {
+                stopCamera();
+                setStatus('Kamera gestoppt.');
+            });
+
+            pickImageButton.addEventListener('click', function () {
+                imageInput.click();
+            });
+
+            imageInput.addEventListener('change', async function (event) {
+                var file = event.target.files && event.target.files[0];
+                if (!file) {
+                    return;
+                }
+                if (!supportsImageDecode()) {
+                    setStatus('QR-Erkennung aus Bildern wird von diesem Browser nicht unterstützt. Bitte Konfiguration direkt einfügen.');
+                    return;
+                }
+                try {
+                    detector = detector || new BarcodeDetector({ formats: ['qr_code'] });
+                    var bitmap = await createImageBitmap(file);
+                    var found = await handleDetection(bitmap);
+                    if (!found) {
+                        setStatus('Im gewählten Bild wurde kein QR-Code erkannt.');
+                    }
+                } catch (error) {
+                    setStatus('QR-Bild konnte nicht gelesen werden: ' + error.message);
+                } finally {
+                    event.target.value = '';
+                }
+            });
+        }());
+    </script>
+</body>
+</html>

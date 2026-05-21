@@ -1,0 +1,15 @@
+[Unit]
+Description=Bilderrahmen Webportal (WiFi-Setup & Einstellungen)
+After=basic.target
+Wants=basic.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/home/pi
+ExecStart=/usr/bin/python3 /home/pi/webportal.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
