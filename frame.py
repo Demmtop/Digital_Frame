@@ -19,7 +19,7 @@ logFormatter = logging.Formatter("%(asctime)s [%(threadName)-12.12s] [%(levelnam
 fileHandler.setFormatter(logFormatter)
 
 rootLogger = logging.getLogger()
-rootLogger.setLevel(logging.ERROR)
+rootLogger.setLevel(logging.INFO)
 rootLogger.addHandler(fileHandler)
 
 FRAME_CONFIG_FILE = "/home/pi/frame_config.json"
@@ -181,143 +181,76 @@ def set_panel_image(panel, photo, clear_text=False):
 
     panel.after(0, _update)
 
+def _is_on_window(t):
+    """True, wenn t innerhalb des AN-Fensters (ON_TIME..OFF_TIME) liegt.
+
+    Unterstützt Tagfenster (ON < OFF, z.B. 07:30..23:00) und
+    Über-Mitternacht-Fenster (ON > OFF, z.B. 22:00..06:00).
+    """
+    if ON_TIME == OFF_TIME:
+        return True
+    if ON_TIME < OFF_TIME:
+        return ON_TIME <= t < OFF_TIME
+    # Wraparound
+    return t >= ON_TIME or t < OFF_TIME
+
+
+def _next_on_datetime(now):
+    """Nächster zukünftiger Zeitpunkt mit Uhrzeit == ON_TIME."""
+    today_on = datetime.combine(now.date(), ON_TIME)
+    if now < today_on:
+        return today_on
+    return datetime.combine(now.date() + timedelta(days=1), ON_TIME)
+
+
 def displayScheduler():
-    """Background-Thread: schaltet Display zu OFF_TIME aus und zu ON_TIME ein."""
+    """Background-Thread: schaltet Display zu OFF_TIME aus und zu ON_TIME ein.
+
+    Strategie:
+      - Im AN-Fenster: alle 5 s prüfen, ob OFF_TIME erreicht wurde
+        (damit auch Webportal-Änderungen schnell wirken).
+      - Im AUS-Fenster: am Stück bis zur nächsten ON_TIME schlafen.
+    """
     global DISPLAY_STATE
     logging.info('Starting displayScheduler thread')
+
     while True:
         now = datetime.now()
-        off_dt = datetime.combine(now.date(), OFF_TIME)
-        on_dt = datetime.combine(now.date(), ON_TIME)
-
-        # Nächste zukünftige Events sammeln
-        events = []
-        if now < off_dt:
-            events.append(('off', off_dt))
-        if now < on_dt:
-            events.append(('on', on_dt))
-
-        # Keine Events mehr heute -> morgen planen
-        if not events:
-            tomorrow = now.date() + timedelta(days=1)
-            events.append(('off', datetime.combine(tomorrow, OFF_TIME)))
-            events.append(('on', datetime.combine(tomorrow, ON_TIME)))
-
-        events.sort(key=lambda e: e[1])
-        action, event_time = events[0]
-
-        sleep_seconds = (event_time - datetime.now()).total_seconds()
-        if sleep_seconds > 0:
-            logging.info('displayScheduler: next=%s at %s (sleep %.0fs)', action, event_time, sleep_seconds)
-            time.sleep(sleep_seconds)
-
-        if action == 'off' and DISPLAY_STATE == 1:
-            DISPLAY_STATE = 0
-            logging.info('Display power off')
-            set_display_power(False)
-        elif action == 'on' and DISPLAY_STATE == 0:
-            DISPLAY_STATE = 1
-            logging.info('Display power on')
-            set_display_power(True)
-            configure_x11_display_power()
-
-
-def _get_xrandr_outputs(env):
-    """Liefert Liste verbundener xrandr-Outputs (z.B. ['HDMI-1'])."""
-    try:
-        result = subprocess.run(['xrandr', '--query'], check=True,
-                                capture_output=True, text=True,
-                                timeout=5, env=env)
-    except (OSError, subprocess.CalledProcessError,
-            subprocess.TimeoutExpired) as exc:
-        logging.warning('xrandr --query failed: %s', exc)
-        return []
-
-    outputs = []
-    for line in result.stdout.splitlines():
-        # Format: "HDMI-1 connected primary 1920x1080+0+0 ..."
-        parts = line.split()
-        if len(parts) >= 2 and parts[1] == 'connected':
-            outputs.append(parts[0])
-    logging.info('xrandr connected outputs: %s', outputs)
-    return outputs
-
-
-def _drm_set_dpms(state):
-    """Schaltet DPMS direkt über DRM sysfs (umgeht X11).
-
-    state: 'on' oder 'off'.
-    """
-    import glob
-    value = 'On' if state == 'on' else 'Off'
-    paths = glob.glob('/sys/class/drm/card*-HDMI-*/dpms')
-    ok = False
-    for p in paths:
-        try:
-            with open(p, 'w') as f:
-                f.write(value)
-            logging.info('DRM DPMS %s via %s', value, p)
-            ok = True
-        except OSError as exc:
-            logging.debug('Could not set DRM DPMS %s: %s', p, exc)
-    return ok
-
-
-def set_display_power(on):
-    """Schaltet HDMI/Display ein bzw. aus.
-
-    Unser Xorg startet mit `-dpms` (DPMS-Extension deaktiviert), daher
-    bringt `xset dpms force off` nichts. Stattdessen den Output per
-    `xrandr --output <name> --off|--auto` direkt am Treiber abschalten.
-    Zusätzliche Fallbacks: DRM-sysfs-DPMS, Framebuffer-Blank, vcgencmd.
-    """
-    env = os.environ.copy()
-    env.setdefault('DISPLAY', ':0')
-
-    success = False
-
-    # 1) Primär: xrandr --output --off / --auto
-    outputs = _get_xrandr_outputs(env)
-    for output in outputs:
-        cmd = ['xrandr', '--output', output,
-               '--auto' if on else '--off']
-        try:
-            subprocess.run(cmd, check=True, capture_output=True,
-                           text=True, timeout=10, env=env)
-            logging.info('set_display_power: %s', ' '.join(cmd))
-            success = True
-        except (OSError, subprocess.CalledProcessError,
-                subprocess.TimeoutExpired) as exc:
-            logging.warning('xrandr %s failed: %s', ' '.join(cmd), exc)
-
-    # 2) Fallback / Zusatz: DRM sysfs DPMS (wirkt auch ohne X)
-    if _drm_set_dpms('on' if on else 'off'):
-        success = True
-
-    # 3) Fallback: vcgencmd (alte Pi-Firmware ohne KMS)
-    try:
-        subprocess.run(['vcgencmd', 'display_power', '1' if on else '0'],
-                       check=False, capture_output=True, timeout=5)
-        logging.info('set_display_power: vcgencmd display_power %s',
-                     '1' if on else '0')
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        logging.debug('vcgencmd fallback failed: %s', exc)
-
-    # 4) Framebuffer blank/unblank
-    try:
-        import glob
-        for fb in glob.glob('/sys/class/graphics/fb*/blank'):
-            try:
-                with open(fb, 'w') as f:
-                    f.write('1' if not on else '0')
-                logging.info('Framebuffer %s -> %s', fb,
-                             '1' if not on else '0')
-            except OSError as exc:
-                logging.debug('Framebuffer write %s failed: %s', fb, exc)
-    except Exception as exc:  # noqa: BLE001
-        logging.debug('Framebuffer step skipped: %s', exc)
-
-    return success
+        in_on_window = _is_on_window(now.time())
+        logging.debug('displayScheduler tick: now=%s ON_TIME=%s OFF_TIME=%s '
+                      'in_on_window=%s DISPLAY_STATE=%s',
+                      now.strftime('%Y-%m-%d %H:%M:%S'),
+                      ON_TIME, OFF_TIME, in_on_window, DISPLAY_STATE)
+        if in_on_window:
+            # AN-Fenster: Display soll an sein
+            if DISPLAY_STATE == 0:
+                logging.debug('displayScheduler: transition OFF -> ON')
+                DISPLAY_STATE = 1
+                logging.info('Display power on')
+                os.system('DISPLAY=:0 xrandr --output HDMI-1 --auto')
+                configure_x11_display_power()
+            else:
+                logging.debug('displayScheduler: already ON, sleeping 30s')
+            time.sleep(30)
+        else:
+            # AUS-Fenster: Display soll aus sein, bis zur nächsten ON_TIME schlafen
+            if DISPLAY_STATE == 1:
+                logging.debug('displayScheduler: transition ON -> OFF')
+                DISPLAY_STATE = 0
+                logging.info('Display power off')
+                os.system('DISPLAY=:0 xrandr --output HDMI-1 --off')
+            else:
+                logging.debug('displayScheduler: already OFF')
+            next_on = _next_on_datetime(datetime.now())
+            sleep_seconds = (next_on - datetime.now()).total_seconds()
+            logging.debug('displayScheduler: next_on=%s sleep_seconds=%.1f',
+                          next_on, sleep_seconds)
+            if sleep_seconds > 0:
+                logging.info('displayScheduler: sleep until ON at %s (%.0fs)',
+                             next_on, sleep_seconds)
+                time.sleep(sleep_seconds)
+            else:
+                logging.debug('displayScheduler: next_on already passed, looping')
 
 
 def initPanel(tkRoot):
